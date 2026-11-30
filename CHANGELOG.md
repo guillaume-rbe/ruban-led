@@ -2,6 +2,15 @@
 
 Chaque version publiée a ici sa section `## <versionName>` : `release.sh` la reprend comme texte de la release GitHub (et refuse de publier sans elle).
 
+## 0.32
+
+- **Trois nouvelles animations à l'arrêt, au hasard** : **Lucioles** (des points doux naissent n'importe où, dérivent puis s'éteignent), **Étoiles filantes** (des traînées partent d'un bout ou de l'autre, à vitesse variable), **Gouttes de couleur** (une goutte tombe sur un segment et s'étale en onde des deux côtés). Chaque lumière a sa teinte tirée autour de la couleur permanente ; tout s'allume et s'éteint en fondu. Réglables dans le fichier des animations (version 3) et dans le simulateur.
+- **Autopilot : le ruban clignote en bleu quand la voiture demande de tenir le volant** (code 9 `driverwarning`, celui de l'effet bleu de Binnacle), tant que la demande dure ; plus vite si elle insiste (niveau 2). Même option que le bleu de l'Autosteer. Passe devant l'animation d'arrêt, pas devant une porte ouverte, les warnings ou la marche arrière.
+- **Fenêtre Google « position désactivée » fermée toute seule** : au démarrage à froid, l'écran coupe la position un instant et « Localiser mon appareil » ouvre sa fenêtre avant que l'app ne remette la position (journal du 28 nov. : encore affichée 45 s après). L'app regarde maintenant pendant 2 min si elle est au premier plan et la ferme (touche Retour).
+- **Vitesse 255 ignorée** : le boîtier CAN envoie `carspeed=255` (« inconnue ») pendant une charge au Superchargeur et la garde jusqu'au départ suivant (29 nov., 11:45 → 14:42). Ce n'est plus pris pour une vitesse. L'affichage 255 km/h vient de Binnacle, qui montre la valeur telle quelle.
+- **Journal : flashs du ruban pendant une animation** : une commande « tout le ruban » (allumer, éteindre, couleur fixe) envoyée pendant une animation est notée avec ce qui jouait et d'où elle vient, et un état du ruban qui ne correspond à aucune des 8 dernières images envoyées est noté « ÉCART ».
+- **Journal : panneau de limitation** : chaque changement de la limite de vitesse envoyée par le boîtier CAN (`speedlimit`) est noté, pas seulement une fois par minute (sur une semaine, jamais plus de 110 vu : à 130 sur autoroute, le boîtier envoie 0, d'où l'absence de panneau dans Binnacle).
+
 ## 0.31
 
 - **Marche arrière sans blanc** : le ruban clignote toujours, par paliers jaune → ambre → orange → rouge selon le radar arrière le plus proche, de plus en plus vite à l'approche (jaune sans obstacle).

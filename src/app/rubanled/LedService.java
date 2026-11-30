@@ -144,6 +144,16 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
     private boolean inReverse, reverseLit;
     private static final int AP_HUE = 212, AP_SAT = 88;
     private static final long AP_FLASH_MS = 1000;
+    /**
+     * The Autopilot asks for the wheel (code 9 driverwarning, 0.32): the strip blinks in the same
+     * blue as long as it lasts, like Binnacle's attention effect. nagLevel is the car's value
+     * (0 none), nagLit the blink showing.
+     */
+    private int nagLevel;
+    private boolean nagLit, nagPhase;
+    private long nagTicks;
+    /** Half a blink (on, then off): level 1 reminder, level 2 more pressing. */
+    private static final long NAG_HALF_MS = 300, NAG_URGENT_HALF_MS = 150;
     private boolean hold, holdEnding;
     private HoldShow holdShow;
     private int holdFrame, holdKind = -1, holdTestKind = -1;
@@ -482,7 +492,7 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
 
     /** Something other than the steady colour is on the strip (an animation, the gauge, a flash). */
     private boolean busy() {
-        return blinking || intro || exiting || gauge || hold || apFlash || reverseLit;
+        return blinking || intro || exiting || gauge || hold || apFlash || reverseLit || nagLit;
     }
 
     /** The steady colour is showing with the owner there: a short effect (Auto Hold, Autosteer) may play. */
@@ -499,6 +509,7 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
         if (hold) b.append("animation d'arrêt, ");
         if (apFlash) b.append("bleu Autosteer, ");
         if (reverseLit) b.append("marche arrière, ");
+        if (nagLit) b.append("Autopilot : volant, ");
         if (strip == null) b.append("état du ruban inconnu, ");
         else if (!strip.on) b.append("ruban éteint, ");
         return b.length() == 0 ? "rien" : b.substring(0, b.length() - 2);
@@ -586,6 +597,10 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
             // lock state not known: the screen tells whether the car sleeps
             power(false);
             return;
+        }
+        if (nagLevel != 0 && settings.apFlash && !nagLit) {
+            showNag();                       // the car still asks for the wheel (a door blinked)
+            if (nagLit) return;
         }
         steady();
     }
@@ -743,6 +758,7 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
      */
     private void power(boolean on, boolean force) {
         if (!force && strip != null && strip.on == on && link.isReady()) return;
+        interleaveCheck(on ? "allumer" : "éteindre");
         link.send(Zengge.power(on));
         lastSentMs = SystemClock.elapsedRealtime();
         if (strip == null) strip = new Zengge.State();
@@ -752,6 +768,7 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
 
     /** track: remember it as the strip's colour (not for blink frames). */
     private void colour(int hue, int sat, int val, boolean track) {
+        if (track) interleaveCheck("couleur T" + hue + " L" + val + "%");
         // the short command once it is known to work on this strip, the long one otherwise
         link.send(settings.shortColour == 1 ? Zengge.shortColour(hue, sat, val) : Zengge.colour(hue, sat, val));
         lastSentMs = SystemClock.elapsedRealtime();
@@ -762,6 +779,23 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
         strip.sat = sat;
         strip.val = val;
         stripText = "Ruban : " + strip;
+    }
+
+    /**
+     * Owner, 30 Nov: sometimes the whole strip flashes during an animation. A whole-strip command
+     * (on / off, a steady colour) sent while an animation runs would do that: written to the
+     * journal with what is playing and who sent it (0.32), to find it in the next journal.
+     */
+    private void interleaveCheck(String what) {
+        if (!busy()) return;
+        StackTraceElement[] st = new Throwable().getStackTrace();
+        StringBuilder from = new StringBuilder();
+        for (int i = 2; i < st.length && i < 5; i++) {
+            if (from.length() > 0) from.append(" < ");
+            String c = st[i].getClassName();
+            from.append(c.substring(c.lastIndexOf('.') + 1)).append('.').append(st[i].getMethodName()).append(':').append(st[i].getLineNumber());
+        }
+        journal.log("REGLE", "commande « " + what + " » pendant : " + busyWhy() + " (" + from + ")");
     }
 
     /** Ask the strip once things have settled, so its answer is current. */
@@ -798,7 +832,7 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
     /** At a night/day change: same colour, brightness of the hour (once; manual changes stay). */
     private void applyBrightness() {
         if (!brightnessPending || !link.isReady() || gauge || exiting) return;
-        if (blinking || intro || hold || apFlash || reverseLit) {
+        if (blinking || intro || hold || apFlash || reverseLit || nagLit) {
             brightnessPending = false;     // the animation ends on the brightness of the hour
             return;
         }
@@ -859,6 +893,7 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
                     final String line = (want ? "Écran : position appareil seul (GPS)" : "Écran : position remise comme avant")
                         + " (avant " + before + " ; après " + after + ")";
                     journal.log("ECRAN", line);   // journal only: no longer shown on screen (owner, 25 Nov)
+                    if (want) unitPopupChecks();
                     if (want && attempt == 0) unitLogLater(45000);
                 } catch (final Throwable t) {
                     Log.w(TAG, "unit shell", t);
@@ -878,6 +913,31 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
             return i < 0 ? -1 : Integer.parseInt(state.substring(i + 5, i + 6));
         } catch (Throwable t) {
             return -1;
+        }
+    }
+
+    /**
+     * Google's "location off" popup may already be in front when the app starts, or come a little
+     * later (cold start): it is looked for, and closed, a few times in the first two minutes (0.32).
+     */
+    private static final long[] POPUP_CHECKS_MS = { 0, 4000, 12000, 30000, 60000, 120000 };
+
+    private void unitPopupChecks() {
+        for (long at : POPUP_CHECKS_MS) {
+            unit.postDelayed(new Runnable() {
+                @Override public void run() {
+                    try {
+                        if (UnitShell.run(UnitShell.Command.CLOSE_LOCATION_POPUP).contains("fermee")) {
+                            main.post(new Runnable() {
+                                @Override public void run() {
+                                    journal.log("ECRAN", "fenêtre Google « position désactivée » fermée");
+                                    event("Fenêtre « position désactivée » fermée");
+                                }
+                            });
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            }, at);
         }
     }
 
@@ -1160,6 +1220,59 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
         }
     };
 
+    /**
+     * The Autopilot asks for the wheel (0.32, owner 30 Nov: Binnacle blinks blue, the strip
+     * should too): blue blink as long as the car's driverwarning is not 0, faster at level 2.
+     * Same option as the Autosteer blue. Over an Auto Hold animation or the Autosteer blue; not
+     * over a door / hazard blink or the reverse (they say more).
+     */
+    @Override public void onDriverWarning(int level) {
+        nagLevel = level;
+        if (level == 0) {
+            if (!nagLit) return;
+            trace("Autopilot : fin de la demande de volant");
+            nagLit = false;
+            main.removeCallbacks(nagTick);
+            link.clearQueue();
+            afterAnimation();
+            return;
+        }
+        event("Autopilot : tenir le volant" + (level > 1 ? " (" + level + ")" : ""));
+        showNag();
+    }
+
+    /** The blue nag blink, if wanted and nothing more important is playing. */
+    private void showNag() {
+        if (nagLevel == 0 || !settings.apFlash) return;
+        if (!link.isReady() || !present() || !screenIsOn || blinking || reverseLit || intro || exiting || gauge) {
+            trace("Autopilot : clignotement bleu non joué : " + busyWhy());
+            return;
+        }
+        if (nagLit) return;                  // already blinking: the new level sets the pace
+        trace("Autopilot : clignotement bleu (niveau " + nagLevel + ")");
+        stopHold();                          // the Auto Hold animation or the Autosteer blue
+        nagLit = true;
+        nagPhase = false;
+        nagTicks = 0;
+        ruleText = "Autopilot : tenir le volant";
+        if (strip == null || !strip.on) power(true);
+        link.clearQueue();
+        main.removeCallbacks(nagTick);
+        main.post(nagTick);
+    }
+
+    private final Runnable nagTick = new Runnable() {
+        @Override public void run() {
+            if (!nagLit) return;
+            nagPhase = !nagPhase;
+            if (nagTicks++ % 20 == 0) awake(10000);
+            int pct = targetPct();
+            int bright = Math.min(100, Math.max(pct + 30, Math.round(pct * 1.5f)));   // like the reverse
+            if (link.isReady()) colour(AP_HUE, AP_SAT, nagPhase ? bright : 1, false);
+            main.postDelayed(this, nagLevel > 1 ? NAG_URGENT_HALF_MS : NAG_HALF_MS);
+        }
+    };
+
     /** Reverse gear (code 11 gear = 1): a yellow to red blink while it lasts, then the usual colour. */
     @Override public void onGear(int gear) {
         boolean r = gear == 1;
@@ -1299,6 +1412,8 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
         main.removeCallbacks(probeStart);
         main.removeCallbacks(apFlashEnd);
         apFlash = false;
+        nagLit = false;
+        main.removeCallbacks(nagTick);
         reverseLit = false;
         main.removeCallbacks(reverseTick);
         main.removeCallbacks(holdStart);

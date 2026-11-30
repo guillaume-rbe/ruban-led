@@ -41,6 +41,15 @@ final class UnitShell {
          * Undo: LOCATION_MODE with the old mode.
          */
         LOCATION_DEVICE_ONLY("settings put secure location_mode 1 && settings put secure location_providers_allowed +gps && echo " + OK),
+        /**
+         * Journal of 29 Nov: at a cold start the firmware has location off (mode 0) for a moment,
+         * Find My Device opens its popup then, and the mode is back on (3, then 1 by the app) when
+         * the app starts: the popup stays in front (28 Nov 20:18, still there 45 s later). If
+         * Google's LocationOffWarningActivity is the screen in front, Back closes it (location is
+         * on by then, nothing is lost). Prints "fermee" when it did.
+         */
+        CLOSE_LOCATION_POPUP("a=$(dumpsys activity activities 2>/dev/null | grep -m1 mResumedActivity);"
+            + " case \"$a\" in *LocationOffWarningActivity*) input keyevent 4; echo fermee;; esac; echo " + OK),
         /** Puts back the mode read before the first change (%d: 0-3 only, checked in run). */
         LOCATION_MODE("settings put secure location_mode %d && echo " + OK);
 

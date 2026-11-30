@@ -14,7 +14,8 @@ de [Binnacle](https://github.com/lotech/binnacle), qui écrit tous les codes 0 �
 | 9 | `postlight` | `true` / `false` | feux d'accueil : signe le déverrouillage |
 | 9 | `chargelight` | `true` pendant la charge | jauge de batterie |
 | 9 | `autodrivermode` | `true` pendant l'Autosteer (vérifié par Binnacle le 28 oct.) | 1 s de bleu à l'activation |
-| 10 | `carspeed` | km/h | arrêt en D après avoir roulé = Auto Hold (animation à l'arrêt) |
+| 9 | `driverwarning` | 0 = rien, 1 = tenir le volant, 2 = plus pressant (1 à 15 s, vus les 28-29 nov.) | clignotement bleu (0.32) |
+| 10 | `carspeed` | km/h ; 255 = inconnue (charge au Superchargeur, 29 nov.), ignorée | arrêt en D après avoir roulé = Auto Hold (animation à l'arrêt) |
 | 11 | `gear` | 0 = P, 1 = R, 3 = D (vérifié par Binnacle) | blanc en marche arrière |
 | 4 | `rl`, `rml`, `rmr`, `rr` | radars arrière, niveau 1 (tout près) à 10, 255 = rien (3 à 6 et 255 vus le 23 nov.) | jaune → rouge en marche arrière (0.30) |
 | 11 | `jhmail`, `batterylevel` | voir `Battery.java` (table de Binnacle) | pourcentage de batterie |

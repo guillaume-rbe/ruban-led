@@ -73,7 +73,9 @@ Documentation :
   clignote quand même en rouge d'alerte, et le clignotement de la marche arrière revient après.
 - **Autosteer** (option, activée par défaut) : à son activation (code 9 `autodrivermode`), 1 s dans
   le bleu de l'Autopilot de Binnacle (teinte 212°, saturation 88 %) à la luminosité du moment, puis
-  la couleur permanente. Le régulateur seul (TACC) et le limiteur n'ont pas de champ dans le flux
+  la couleur permanente. Quand l'Autopilot demande de tenir le volant (code 9 `driverwarning`
+  ≠ 0, 0.32), le ruban clignote dans ce bleu tant que la demande dure (300 ms allumé / éteint, 150 ms
+  au niveau 2). Le régulateur seul (TACC) et le limiteur n'ont pas de champ dans le flux
   (essai du 23 nov. : rien ne bouge ; `speedlimitsw` du code 10 est l'affichage du panneau de
   vitesse, vrai dès qu'on roule, faux en P).
 - **Après chaque animation** : toujours la couleur permanente (la jauge pendant la recharge), ou
@@ -98,6 +100,10 @@ Documentation :
   part de chaque bout, elles se croisent au milieu et continuent jusqu'à l'autre bout, ~4 s),
   **du centre vers les bouts** (~2,4 s), **scintillement** (des points s'allument au hasard),
   **vague de couleur** (la teinte ondule de ±50° autour de la couleur permanente et défile, ~4 s),
+  et depuis la 0.32, au hasard sur fond éteint, chaque lumière avec sa teinte tirée autour de la couleur
+  permanente : **lucioles** (3 points doux naissent n'importe où, dérivent et s'éteignent après 2,5 à 6 s),
+  **étoiles filantes** (une traînée part de temps en temps d'un bout ou de l'autre, à vitesse variable),
+  **gouttes de couleur** (une goutte tombe sur un segment au hasard et s'étale en onde des deux côtés),
   et les animations enregistrées du fichier des animations. Croisement, centre et scintillement
   sur fond éteint : seules les lumières qui bougent sont allumées (0.28).
   Elle arrive en fondu (~1 s) et repart en fondu court (~0,5 s) dès que la voiture repart.

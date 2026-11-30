@@ -262,6 +262,7 @@ final class LedLink {
         writeStartMs = android.os.SystemClock.elapsedRealtime();
         writeKind = c.type == Zengge.TYPE_QUERY ? "requête" : c.frame ? "image" : "commande";
         if (c.frame) {
+            remember(c.data);
             // animation images: the first one written out, then one summary line per animation
             // (24 Nov: two lines per image made 4 400 of the journal's 22 800 lines)
             if (journal.full() && burstFrames == 0) journal.log("BLE", "début d'animation, première image " + Journal.hex(c.data, 120));
@@ -270,6 +271,7 @@ final class LedLink {
             h.removeCallbacks(burstEnd);
             h.postDelayed(burstEnd, BURST_END_MS);       // also written if no image is acknowledged
         } else {
+            if (c.type != Zengge.TYPE_QUERY) lastSentFrameMs = 0;   // on / off: the strip may change
             flushBurst();
             if (journal.full()) journal.log("BLE", "envoi " + writeKind + " " + Journal.hex(c.data, 120) + " (file " + queue.size() + ")");
             else journal.log("BLE", "envoi " + writeKind + " " + Journal.hex(c.data, 16));
@@ -282,6 +284,41 @@ final class LedLink {
     private final Runnable retryPump = new Runnable() {
         @Override public void run() { pump(); }
     };
+
+    // ---- strip state vs the images sent (0.32) ----
+    /**
+     * Owner, 30 Nov: the whole strip sometimes flashes during an animation. The strip reports its
+     * first segment after each write: if, during an animation, it shows a brightness none of the
+     * last images had, that is written to the journal (an image lost or misread by the strip).
+     */
+    private final int[] recentVal = new int[RECENT];
+    private int recentN;
+    private static final int RECENT = 8, ECART_MIN = 20;
+    private long lastSentFrameMs, lastEcartMs;
+
+    /** Segment 1's brightness of an image (e1 03 00 14 00 00 14, then 4 bytes per segment). */
+    private void remember(byte[] data) {
+        if (data.length < 11 || (data[0] & 0xff) != 0xe1) return;
+        recentVal[recentN++ % RECENT] = data[10] & 0xff;
+        lastSentFrameMs = android.os.SystemClock.elapsedRealtime();
+    }
+
+    private void compare(Zengge.State s) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (lastSentFrameMs == 0 || now - lastSentFrameMs > 1000 || recentN < RECENT) return;
+        int shown = !s.on ? 0 : s.hasColour ? s.val : -1;
+        if (shown < 0) return;
+        StringBuilder sent = new StringBuilder();
+        for (int i = 0; i < RECENT; i++) {
+            int v = recentVal[(recentN - 1 - i) % RECENT];
+            if (Math.abs(v - shown) < ECART_MIN) return;   // matches one of the last images
+            if (sent.length() > 0) sent.append(", ");
+            sent.append(v);
+        }
+        if (now - lastEcartMs < 2000) return;
+        lastEcartMs = now;
+        journal.log("BLE", "ÉCART : le ruban montre " + s + " pendant une animation, dernières images envoyées L" + sent + " %");
+    }
 
     // ---- one journal line per animation ----
     private int burstFrames, burstAcked, burstQueueMax;
@@ -431,7 +468,13 @@ final class LedLink {
             byte[] v = c.getValue();
             Zengge.State s = Zengge.parse(v);
             journal.detail("BLE", "reçu " + Journal.hex(v, 64) + (s != null ? " = " + s : ""));
-            if (s != null) listener.onStripState(s);
+            if (s != null) {
+                final Zengge.State st = s;
+                h.post(new Runnable() {
+                    @Override public void run() { compare(st); }
+                });
+                listener.onStripState(s);
+            }
         }
     };
 }

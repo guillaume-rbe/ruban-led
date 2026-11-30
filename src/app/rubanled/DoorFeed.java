@@ -39,6 +39,12 @@ final class DoorFeed {
         void onAutoHold(boolean on);
         /** Code 9 "autodrivermode": Autosteer on / off (Binnacle, verified 28 Oct). */
         void onAutosteer(boolean on);
+        /**
+         * Code 9 "driverwarning": the Autopilot asks for the wheel (0 none, 1 reminder, 2 more
+         * pressing; 1-15 s each in the 28-29 Nov journal). Binnacle's blue attention effect shows
+         * while it is not 0 (CentreView.drawAttention). When it changes.
+         */
+        void onDriverWarning(int level);
         /** Code 11 "gear": 0 Park, 1 Reverse, 3 Drive (Binnacle, verified); when it changes. */
         void onGear(int gear);
         /**
@@ -94,6 +100,9 @@ final class DoorFeed {
      */
     private boolean moved, stopped;
     private int speed = -1;
+    /** carspeed at or above this is the CAN box's "not known" (255), never a real speed. */
+    static final int SPEED_UNKNOWN = 255;
+    private int driverWarning;
     static final int STOP_ARM_KMH = 1;   // any move, like the Auto Hold (tests in the garage: 1-2 km/h)
     /**
      * After a reverse, stops count only once the car has really driven off (owner, 23 Nov: going
@@ -148,6 +157,10 @@ final class DoorFeed {
                             autosteer = lit(b, "autodrivermode", autosteer);
                             if (autosteer != was) DoorFeed.this.listener.onAutosteer(autosteer);
                         }
+                        if (b.containsKey("driverwarning")) {
+                            int w = num(b, "driverwarning", driverWarning);
+                            if (w != driverWarning) { driverWarning = w; DoorFeed.this.listener.onDriverWarning(w); }
+                        }
                         if (b.containsKey("chargelight")) {
                             charging = lit(b, "chargelight", charging);
                             DoorFeed.this.listener.onBattery(percent, charging);
@@ -156,8 +169,14 @@ final class DoorFeed {
                     }
                     if (msg.what == CODE_SPEED) {
                         if (b.containsKey("carspeed")) {
-                            speed = num(b, "carspeed", speed);
-                            stopCheck();
+                            // 255 (0xFF) is "not known": sent by the CAN box while charging at a
+                            // Supercharger, in P, and kept until the car moved off (29 Nov,
+                            // 11:45-14:42; Binnacle showed 255 km/h). Not a speed: ignored.
+                            int v = num(b, "carspeed", speed);
+                            if (v >= 0 && v < SPEED_UNKNOWN) {
+                                speed = v;
+                                stopCheck();
+                            }
                         }
                         return;
                     }
@@ -267,7 +286,10 @@ final class DoorFeed {
         String key = line;
         if (code == CODE_SPEED && b.containsKey("carspeed")) {
             int v = num(b, "carspeed", -1);
-            key = "vitesse " + (v <= 0 ? "0" : v < STOP_ARM_KMH ? "<arm" : v < MANOEUVRE_ARM_KMH ? "<manoeuvre" : "haute");
+            key = "vitesse " + (v >= SPEED_UNKNOWN ? "inconnue" : v <= 0 ? "0" : v < STOP_ARM_KMH ? "<arm" : v < MANOEUVRE_ARM_KMH ? "<manoeuvre" : "haute")
+                // the speed-limit sign too, at each change (30 Nov: never more than 110 seen in
+                // a week, 0 at 130 on the motorway; a short 130 must not hide in the minute)
+                + " limite " + b.get("speedlimit") + " " + b.get("speedlimitsw");
         }
         long now = android.os.SystemClock.elapsedRealtime();
         Long last = lastCanMs.get(code);

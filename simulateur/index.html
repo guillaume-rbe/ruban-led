@@ -137,8 +137,8 @@ function* gauge() {
 /* ---------- le fichier des animations (animations/animations.json, lu par l'app depuis la 0.28) ---------- */
 // mêmes valeurs que le fichier du dépôt ; remplacées par lui s'il est servi à côté (voir README)
 let A = {
-  format: 1, version: 2, date: "2026-11-27",
-  description: "Animation à chaque arrêt ; marche arrière jaune → rouge avec les radars (app 0.30)",
+  format: 1, version: 3, date: "2026-11-30",
+  description: "Trois animations au hasard : Lucioles, Étoiles filantes, Gouttes de couleur (app 0.32)",
   image_ms: 150,
   arret: { une_fois_sur: 1 },
   marche_arriere: { rouge_a: 2, jaune_a: 8 },
@@ -147,26 +147,88 @@ let A = {
   centre: { fond: 0, traine: 0.07, trajet_s: 1.8, pause_s: 0.6 },
   scintillement: { fond: 0, chance: 3, descente: 0.7 },
   vague: { ecart: 50, periode_s: 4 },
+  lucioles: { nombre: 3, vitesse: 0.12, ecart: 40 },
+  etoiles: { chance: 5, vitesse: 0.7, ecart: 50 },
+  gouttes: { chance: 6, ecart: 60, fond: 8 },
   enregistrees: [],
 };
 
 /* Animations à l'arrêt (HoldShow), avec le fondu d'entrée (6 images) et de sortie (3 images). */
 function phase(t, move, pause) { return Math.min(1, (t % (move + pause)) / move); }
 function comet(x, p, dir, tail) { const d = (p - x) * dir; return d < 0 ? Math.exp(-sq(d / 0.05)) : Math.exp(-d / tail); }
+/* Lucioles, Étoiles filantes, Gouttes de couleur (0.32) : lumières au hasard, comme HoldShow.lights(). */
+function smooth01(v) { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }
+function makeLights(kind) {
+  const M = 6, L = { lv: Array(VIS).fill(0), lh: Array(VIS).fill(0), f: [], s: [], started: false };
+  for (let k = 0; k < M; k++) { L.f.push({ p: 0, v: 0, age: 0, life: 0, hue: 0 }); L.s.push({ on: false, p: 0, dir: 1, sp: 0, age: 0, hue: 0 }); }
+  const off = sw => (Math.random() * 2 - 1) * sw;
+  const add = (i, lev, ho) => { if (lev <= 0.002) return; if (lev > L.lv[i]) L.lh[i] = ho; L.lv[i] = Math.min(1, L.lv[i] + lev); };
+  L.step = dt => {
+    L.lv.fill(0); L.lh.fill(0);
+    if (kind === 5) {
+      const a = A.lucioles;
+      for (let k = 0; k < Math.round(a.nombre); k++) {
+        const q = L.f[k];
+        if (!L.started) q.age = -Math.random() * 1.5;
+        q.age += dt;
+        if (q.age < 0) continue;
+        if (q.life > 0 && q.age > q.life) { q.age = -(0.3 + Math.random() * 1.5); q.life = 0; continue; }
+        if (q.life === 0) { q.p = Math.random(); q.v = (Math.random() * 2 - 1) * a.vitesse; q.life = 2.5 + Math.random() * 3.5; q.hue = off(a.ecart); q.age = 0; }
+        q.v = Math.max(-a.vitesse, Math.min(a.vitesse, q.v + (Math.random() * 2 - 1) * a.vitesse * 0.15));
+        q.p += q.v * dt;
+        if (q.p < 0) { q.p = -q.p; q.v = Math.abs(q.v); }
+        if (q.p > 1) { q.p = 2 - q.p; q.v = -Math.abs(q.v); }
+        const env = smooth01(Math.min(q.age, q.life - q.age));
+        for (let i = 0; i < VIS; i++) add(i, env * Math.exp(-sq((i / (VIS - 1) - q.p) / 0.07)), q.hue);
+      }
+    } else if (kind === 6) {
+      const a = A.etoiles, fr = L.s.find(q => !q.on);
+      if (fr && Math.random() < a.chance / 100) {
+        fr.on = true; fr.dir = Math.random() < 0.5 ? 1 : -1; fr.p = fr.dir > 0 ? -0.05 : 1.05;
+        fr.sp = a.vitesse * (0.6 + Math.random() * 0.8); fr.hue = off(a.ecart);
+      }
+      for (const q of L.s) {
+        if (!q.on) continue;
+        q.p += q.dir * q.sp * dt;
+        if ((q.dir > 0 && q.p > 1.6) || (q.dir < 0 && q.p < -0.6)) { q.on = false; continue; }
+        for (let i = 0; i < VIS; i++) add(i, comet(i / (VIS - 1), q.p, q.dir, 0.12), q.hue);
+      }
+    } else {
+      const a = A.gouttes, fr = L.s.find(q => !q.on);
+      if (fr && Math.random() < a.chance / 100) { fr.on = true; fr.p = 0.1 + Math.random() * 0.8; fr.age = 0; fr.hue = off(a.ecart); }
+      for (let i = 0; i < VIS; i++) add(i, a.fond / 100, 0);
+      for (const q of L.s) {
+        if (!q.on) continue;
+        q.age += dt; const t = q.age;
+        if (t > 3) { q.on = false; continue; }
+        const rise = smooth01(t / 0.3), r = t * 0.35;
+        for (let i = 0; i < VIS; i++) {
+          const d = Math.abs(i / (VIS - 1) - q.p);
+          add(i, rise * Math.exp(-t * 2.2) * Math.exp(-sq(d / 0.05)) + rise * Math.exp(-t * 1.1) * Math.exp(-sq((d - r) / 0.05)) * 0.8, q.hue);
+        }
+      }
+    }
+    L.started = true;
+  };
+  return L;
+}
 function* hold(kind) {
   const spark = Array(VIS).fill(0), rising = Array(VIS).fill(false);
+  const NB = HOLD_NAMES.length, lights = kind >= 5 && kind < NB ? makeLights(kind) : null;
   const H = Array(SEG).fill(0), S = Array(SEG).fill(0), V = Array(SEG).fill(0);
-  const rec = kind >= 5 ? A.enregistrees[kind - 5] : null;
+  const rec = kind >= NB ? A.enregistrees[kind - NB] : null;
   const ms = rec ? (rec.image_ms || A.image_ms) : A.image_ms;
   const FRAMES = Math.round(10000 / ms);     // 10 s, comme le test de l'app
   let w0 = 0;
   for (let f = 0; ; f++) {
     if (f >= FRAMES) { w0 -= 1 / 3; if (w0 <= 0) return; } else w0 = Math.min(1, w0 + 1 / 6);
+    if (lights) lights.step(ms / 1000);
     const t = f * ms / 1000, r = A.respiration, c = A.croisement, m = A.centre, k = A.scintillement, v = A.vague;
     for (let i = 0; i < VIS; i++) {
       const x = i / (VIS - 1);
       let level, h = hue, s = sat;
       if (rec) level = rec.images[f % rec.images.length][i] / 100;
+      else if (lights) { level = lights.lv[i]; h = hue + Math.round(lights.lh[i]); s = Math.max(sat, 70); }
       else if (kind === 0) { const lo = r.min / 100; level = lo + (1 - lo) * (0.5 + 0.5 * Math.cos(2 * Math.PI * t / r.souffle_s)); }
       else if (kind === 1) { const p = phase(t, c.trajet_s, c.pause_s) * 1.4 - 0.2;
         level = Math.max(c.fond / 100, Math.min(1, comet(x, p, 1, c.traine) + comet(x, 1 - p, -1, c.traine))); }
@@ -191,7 +253,8 @@ function* hold(kind) {
   }
 }
 
-const HOLD_NAMES = ["Respiration lente", "Croisement", "Du centre vers les bouts", "Scintillement", "Vague de couleur"];
+const HOLD_NAMES = ["Respiration lente", "Croisement", "Du centre vers les bouts", "Scintillement", "Vague de couleur",
+  "Lucioles", "Étoiles filantes", "Gouttes de couleur"];
 const BASE = [["Allumage", intro], ["Extinction", exit], ["Alerte porte", blink], ["Marche arrière", reverse],
   ["Autosteer", autosteer], ["Recharge", gauge]];
 
@@ -230,11 +293,18 @@ const PARAMS = [   // [bloc, clé, libellé, min, max, pas]
   [["scintillement", "fond", "Fond (%)", 0, 100, 1], ["scintillement", "chance", "Chance d'allumage par image (%)", 0, 30, 0.5],
    ["scintillement", "descente", "Descente par image (×)", 0.3, 0.95, 0.01]],
   [["vague", "ecart", "Écart de teinte (°)", 0, 180, 1], ["vague", "periode_s", "Période (s)", 0.5, 20, 0.1]],
+  [["lucioles", "nombre", "Nombre", 1, 6, 1], ["lucioles", "vitesse", "Vitesse (ruban/s)", 0, 1, 0.01],
+   ["lucioles", "ecart", "Écart de teinte (°)", 0, 180, 1]],
+  [["etoiles", "chance", "Chance de départ par image (%)", 0, 30, 0.5], ["etoiles", "vitesse", "Vitesse (ruban/s)", 0.1, 5, 0.1],
+   ["etoiles", "ecart", "Écart de teinte (°)", 0, 180, 1]],
+  [["gouttes", "chance", "Chance de goutte par image (%)", 0, 30, 0.5], ["gouttes", "ecart", "Écart de teinte (°)", 0, 180, 1],
+   ["gouttes", "fond", "Fond (%)", 0, 100, 1]],
 ];
 function showParams() {
   const box = document.getElementById("params"), title = document.getElementById("ptitle");
   box.innerHTML = "";
-  if (selHold >= 5) { title.textContent = "« " + A.enregistrees[selHold - 5].nom + " » : animation enregistrée (" + A.enregistrees[selHold - 5].images.length + " images)"; return; }
+  const NB = HOLD_NAMES.length;
+  if (selHold >= NB) { title.textContent = "« " + A.enregistrees[selHold - NB].nom + " » : animation enregistrée (" + A.enregistrees[selHold - NB].images.length + " images)"; return; }
   title.textContent = HOLD_NAMES[selHold];
   for (const [blk, key, label, lo, hi, st] of PARAMS[selHold]) {
     const row = document.createElement("label"), out = document.createElement("output"), inp = document.createElement("input");
@@ -247,7 +317,7 @@ function showParams() {
 function loadFile(o, from) {
   if (!o || o.format !== 1) { note("Fichier refusé : « format » doit valoir 1"); return; }
   const def = A;
-  for (const k of ["arret", "marche_arriere", "respiration", "croisement", "centre", "scintillement", "vague"]) o[k] = Object.assign({}, def[k], o[k] || {});
+  for (const k of ["arret", "marche_arriere", "respiration", "croisement", "centre", "scintillement", "vague", "lucioles", "etoiles", "gouttes"]) o[k] = Object.assign({}, def[k], o[k] || {});
   o.image_ms = o.image_ms || 150; o.enregistrees = o.enregistrees || [];
   A = o; buildButtons(); showParams();
   note("Chargé " + from + " : version " + A.version + (A.date ? " du " + A.date : ""));

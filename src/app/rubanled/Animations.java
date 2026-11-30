@@ -42,6 +42,14 @@ final class Animations {
     /** Vague de couleur: hue swing (degrees) and seconds per wave. */
     double waveSwing = 50, waveS = 4;
     /**
+     * 0.32: Lucioles (how many, top speed in strips per second, hue swing), Étoiles filantes
+     * (chance per frame, mean speed in strips per second, hue swing), Gouttes de couleur (chance
+     * per frame, hue swing, background 0..1).
+     */
+    double fireflyCount = 3, fireflySpeed = 0.12, fireflySwing = 40;
+    double starChance = 0.05, starSpeed = 0.7, starSwing = 50;
+    double dropChance = 0.06, dropSwing = 60, dropBg = 0.08;
+    /**
      * The stop animation plays one stop in holdEvery (0.30, owner 27 Nov: every time, and set by the
      * animations update rather than in the app; it was "Arrêt : 1 sur 4" in the settings).
      */
@@ -167,6 +175,24 @@ final class Animations {
         if (w != null) {
             a.waveSwing = range(w, "ecart", a.waveSwing, 0, 180);
             a.waveS = range(w, "periode_s", a.waveS, 0.5, 60);
+        }
+        JSONObject lu = o.optJSONObject("lucioles");
+        if (lu != null) {
+            a.fireflyCount = Math.round(range(lu, "nombre", a.fireflyCount, 1, 6));
+            a.fireflySpeed = range(lu, "vitesse", a.fireflySpeed, 0, 1);
+            a.fireflySwing = range(lu, "ecart", a.fireflySwing, 0, 180);
+        }
+        JSONObject et = o.optJSONObject("etoiles");
+        if (et != null) {
+            a.starChance = range(et, "chance", a.starChance * 100, 0, 100) / 100;
+            a.starSpeed = range(et, "vitesse", a.starSpeed, 0.1, 5);
+            a.starSwing = range(et, "ecart", a.starSwing, 0, 180);
+        }
+        JSONObject go = o.optJSONObject("gouttes");
+        if (go != null) {
+            a.dropChance = range(go, "chance", a.dropChance * 100, 0, 100) / 100;
+            a.dropSwing = range(go, "ecart", a.dropSwing, 0, 180);
+            a.dropBg = range(go, "fond", a.dropBg * 100, 0, 100) / 100;
         }
         JSONArray rec = o.optJSONArray("enregistrees");
         if (rec != null) {

@@ -29,7 +29,7 @@ dépôt : version … ». Sans serveur, « Ouvrir un fichier… » fait la même
   l'app), **Alerte porte** (clignotement rouge, 6 s), **Marche arrière** (clignotement jaune → ambre → orange → rouge, approche simulée),
   **Autosteer** (bleu 1 s), **Recharge** (jauge à 62 %), puis les animations à l'arrêt :
   **Respiration lente**, **Croisement**, **Du centre vers les bouts**, **Scintillement**, **Vague
-  de couleur** (10 s chacune, avec leur fondu d'entrée et de sortie, comme le test de l'app).
+  de couleur**, **Lucioles**, **Étoiles filantes**, **Gouttes de couleur** (10 s chacune, avec leur fondu d'entrée et de sortie, comme le test de l'app).
 - **Couleur permanente** : la pastille de couleur. Les animations l'utilisent comme dans l'app.
 - La luminosité est montrée telle que l'œil la voit : une LED à 20 % paraît bien plus forte que
   20 %.
