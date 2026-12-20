@@ -92,6 +92,16 @@ public final class MainActivity extends Activity {
         page.addView(columns);
 
         // ---- left: status, colours, iPhone page, strip and app
+        // 1.0: lotech's Binnacle to replace by the owner's fork, only while there is something to do or say
+        switchCard = card(left, "Mon Binnacle");
+        switchLine = text("", 15, TEXT, false);
+        switchCard.addView(switchLine);
+        switchButton = pill("Installer mon Binnacle et mon CarPlay", true);
+        switchButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { askSwitch(); }
+        });
+        switchCard.addView(switchButton, topMargin(8));
+
         LinearLayout status = card(left, "État");
         stripLine = text("", 15, TEXT, false);
         doorsLine = text("", 15, MUTED, false);
@@ -323,6 +333,11 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         main.post(refresh);
+        // 1.0: offered once when the app opens with lotech's Binnacle still installed
+        if (!switchOffered && !BinnacleSwitch.busy && BinnacleSwitch.needed(this)) {
+            switchOffered = true;
+            askSwitch();
+        }
         if (openedByOwner && !ownScreen) checkAnimationsOnce();
         openedByOwner = false;
         ownScreen = false;
@@ -372,8 +387,43 @@ public final class MainActivity extends Activity {
 
     private int refreshCount;
 
+    private LinearLayout switchCard;
+    private TextView switchLine;
+    private Button switchButton;
+    /** The switch was offered once since the app started (the dialog doesn't come back every time). */
+    private static boolean switchOffered;
+
+    /** 1.0: the card says where the switch is; the button only while lotech's apps are installed. */
+    private void refreshSwitch() {
+        boolean needed = BinnacleSwitch.needed(this);
+        String t = BinnacleSwitch.text;
+        if (t.isEmpty() && needed) t = "Binnacle et CarPlay de lotech sont installés. Un appui les remplace par les tiens "
+            + "(github.com/guillaume-rbe/binnacle), en gardant tous les réglages et l'appairage de l'iPhone. À faire en P.";
+        switchLine.setText(t);
+        switchButton.setVisibility(needed && !BinnacleSwitch.busy ? View.VISIBLE : View.GONE);
+        switchCard.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private void askSwitch() {
+        if (BinnacleSwitch.busy) return;
+        new AlertDialog.Builder(MainActivity.this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+            .setTitle("Passer à ton Binnacle ?")
+            .setMessage("Ruban LED télécharge ta dernière version de Binnacle et de CarPlay, désinstalle celles de lotech, "
+                + "installe les tiennes et remet tous les réglages et l'appairage CarPlay. Environ 1 min, voiture en P. "
+                + "L'écran passe un moment sur l'accueil d'origine, puis revient sur Binnacle.")
+            .setNegativeButton("Plus tard", null)
+            .setPositiveButton("Remplacer", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    BinnacleSwitch.start(MainActivity.this);
+                    refreshSwitch();
+                }
+            })
+            .show();
+    }
+
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
+            refreshSwitch();
             // night or day can change on its own: the line under « Mode nuit » every 15 s
             if (refreshCount++ % 15 == 0) nightSummary.setText(nightLines(Settings.load(MainActivity.this)));
             String link = LedService.linkText;

@@ -50,6 +50,13 @@ final class UnitShell {
          */
         CLOSE_LOCATION_POPUP("a=$(dumpsys activity activities 2>/dev/null | grep -m1 mResumedActivity);"
             + " case \"$a\" in *LocationOffWarningActivity*) input keyevent 4; echo fermee;; esac; echo " + OK),
+        /**
+         * Ruban LED 1.0: starts BinnacleSwitch's fixed script (written by the app in its own files
+         * folder) as root, detached from this ADB connection, which closes at once.
+         */
+        SWITCH_START("su 0 nohup setsid sh /data/data/app.rubanled/files/switch/switch.sh </dev/null >/dev/null 2>&1 & echo " + OK),
+        /** The switch's state (running, done, fail) on the first line, then the end of its log. */
+        SWITCH_STATUS("cat /data/local/tmp/ruban-switch/state 2>/dev/null; tail -n 8 /data/local/tmp/ruban-switch/log 2>/dev/null; echo " + OK),
         /** Puts back the mode read before the first change (%d: 0-3 only, checked in run). */
         LOCATION_MODE("settings put secure location_mode %d && echo " + OK);
 

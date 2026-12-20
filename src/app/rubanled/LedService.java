@@ -72,6 +72,8 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
 
     // shown by MainActivity
     static volatile String linkText = "Service arrêté";
+    /** The last gear seen (code 11: 0 P, 1 R, 3 D; -1 unknown), for BinnacleSwitch's Park check. */
+    static volatile int lastGear = -1;
     static volatile String feedText = "";
     static volatile String doorsText = "Portes : inconnu";
     static volatile String presenceText = "Verrouillage inconnu";
@@ -1275,6 +1277,7 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
 
     /** Reverse gear (code 11 gear = 1): a yellow to red blink while it lasts, then the usual colour. */
     @Override public void onGear(int gear) {
+        lastGear = gear;
         boolean r = gear == 1;
         if (r == inReverse) return;
         inReverse = r;

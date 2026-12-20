@@ -2,6 +2,10 @@
 
 Chaque version publiée a ici sa section `## <versionName>` : `release.sh` la reprend comme texte de la release GitHub (et refuse de publier sans elle).
 
+## 1.0
+
+- **Passer à ton Binnacle en un appui** : si le Binnacle et le CarPlay de lotech sont installés, l'app propose (une fenêtre à l'ouverture, et une carte « Mon Binnacle ») de les remplacer par les tiens (`github.com/guillaume-rbe/binnacle`) : CarPlay qui se connecte tout seul, sans notifications du téléphone, mises à jour depuis ton GitHub. Elle télécharge la dernière version, vérifie la taille, l'empreinte et ta signature, puis, en root par l'ADB de l'écran : garde les réglages des deux applis, les désinstalle, installe les tiennes avec leurs autorisations, remet les réglages et l'appairage CarPlay de l'iPhone, refait de Binnacle l'écran d'accueil. Environ 1 min, voiture en P. Journal : `/data/local/tmp/ruban-switch/log`.
+
 ## 0.32
 
 - **Trois nouvelles animations à l'arrêt, au hasard** : **Lucioles** (des points doux naissent n'importe où, dérivent puis s'éteignent), **Étoiles filantes** (des traînées partent d'un bout ou de l'autre, à vitesse variable), **Gouttes de couleur** (une goutte tombe sur un segment et s'étale en onde des deux côtés). Chaque lumière a sa teinte tirée autour de la couleur permanente ; tout s'allume et s'éteint en fondu. Réglables dans le fichier des animations (version 3) et dans le simulateur.

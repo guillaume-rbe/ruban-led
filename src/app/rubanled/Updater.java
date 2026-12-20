@@ -53,7 +53,7 @@ final class Updater {
     }
 
     /** Bytes received so far, and the total (-1 if the server doesn't say). */
-    private interface Progress {
+    interface Progress {
         void bytes(long done, long total);
     }
 
@@ -386,6 +386,11 @@ final class Updater {
                 Log.w(LOG, "install failed: " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
             }
         }
+    }
+
+    /** For BinnacleSwitch (1.0): one download by the same two paths as the app's own update. */
+    byte[] download(String url, String name, int max, Progress progress) throws Exception {
+        return fetch(url, name, max, progress);
     }
 
     /** The app's own connection first; Android's DownloadManager if the socket is refused. */
