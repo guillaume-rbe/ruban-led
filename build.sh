@@ -15,6 +15,8 @@ export JAVA_HOME="$JDK"; export PATH="$JDK/bin:$PATH"
 rm -rf "$OUT"
 mkdir -p "$OUT/res" "$OUT/gen" "$OUT/classes"
 
+bash tests/run.sh
+
 "$BT/aapt2" compile --dir res -o "$OUT/res/"
 "$BT/aapt2" link -o "$OUT/unsigned.apk" -I "$JAR" --manifest AndroidManifest.xml \
     --java "$OUT/gen" --min-sdk-version 26 --target-sdk-version 29 "$OUT"/res/*.flat

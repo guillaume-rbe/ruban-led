@@ -2,6 +2,10 @@
 
 Chaque version publiée a ici sa section `## <versionName>` : `release.sh` la reprend comme texte de la release GitHub (et refuse de publier sans elle).
 
+## 1.1
+
+- **Le ruban dans Binnacle, en direct** : l'app envoie à Binnacle (celui de `guillaume-rbe/binnacle`, 1.1.0 ou plus récent) la couleur des 15 segments du **tableau de bord** (jamais les portières), à chaque image envoyée au ruban : Binnacle la dessine en ligne de lumière sous la vitesse, avec les animations. Dans un seul sens, des couleurs seulement, protégé par une permission propre à Ruban LED.
+
 ## 1.0
 
 - **Passer à ton Binnacle en un appui** : si le Binnacle et le CarPlay de lotech sont installés, l'app propose (une fenêtre à l'ouverture, et une carte « Mon Binnacle ») de les remplacer par les tiens (`github.com/guillaume-rbe/binnacle`) : CarPlay qui se connecte tout seul, sans notifications du téléphone, mises à jour depuis ton GitHub. Elle télécharge la dernière version, vérifie la taille, l'empreinte et ta signature, puis, en root par l'ADB de l'écran : garde les réglages des deux applis, les désinstalle, installe les tiennes avec leurs autorisations, remet les réglages et l'appairage CarPlay de l'iPhone, refait de Binnacle l'écran d'accueil. Environ 1 min, voiture en P. Journal : `/data/local/tmp/ruban-switch/log`.

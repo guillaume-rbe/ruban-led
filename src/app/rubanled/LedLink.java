@@ -80,6 +80,8 @@ final class LedLink {
     /** This connection has gone ready (the descriptor callback or the fallback timer). */
     private boolean readied;
 
+    /** Tells Binnacle what the dashboard strip shows. */
+    final StripShare share;
     private Journal journal;
     /** When the command being written left, for the ack latency in the journal. */
     private long writeStartMs;
@@ -92,6 +94,7 @@ final class LedLink {
         this.listener = listener;
         thread.start();
         h = new Handler(thread.getLooper());
+        share = new StripShare(this.ctx, h);
         h.post(new Runnable() {
             @Override public void run() { LedService.boost(); }
         });
@@ -225,6 +228,7 @@ final class LedLink {
     private void closeGatt() {
         flushBurst();
         ready = false;
+        share.linked(false);
         readied = false;
         writing = false;
         h.removeCallbacks(writeDone);
@@ -259,6 +263,7 @@ final class LedLink {
         }
         writing = true;
         acked = false;
+        if (c.type == Zengge.TYPE_COMMAND) share.sent(c.data);
         writeStartMs = android.os.SystemClock.elapsedRealtime();
         writeKind = c.type == Zengge.TYPE_QUERY ? "requête" : c.frame ? "image" : "commande";
         if (c.frame) {
@@ -370,6 +375,7 @@ final class LedLink {
     private void state(final boolean r, final String text) {
         journal.log("LIEN", text);
         ready = r;
+        share.linked(r);
         listener.onLinkState(r, text);
     }
 
@@ -471,7 +477,7 @@ final class LedLink {
             if (s != null) {
                 final Zengge.State st = s;
                 h.post(new Runnable() {
-                    @Override public void run() { compare(st); }
+                    @Override public void run() { compare(st); share.reported(st); }
                 });
                 listener.onStripState(s);
             }

@@ -253,6 +253,7 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
                 // animate, owner 17 Nov), unless the car is charging with the owner there
                 event("Écran éteint");
                 screenIsOn = false;
+                link.share.awake(false);
                 main.removeCallbacks(previewEnd);
                 main.removeCallbacks(introFinal);
                 if (charging && present()) showGauge();
@@ -260,6 +261,7 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
             } else {
                 event("Écran allumé");
                 screenIsOn = true;
+                link.share.awake(true);
                 link.wake();            // the strip powers up with the car: connect now
                 if (exiting && !away()) {
                     exiting = false;
