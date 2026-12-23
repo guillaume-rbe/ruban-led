@@ -13,6 +13,8 @@ final class StripPicture {
     private boolean on = true, linked;
 
     void linked(boolean yes) { linked = yes; }
+    boolean linked() { return linked; }
+    boolean on() { return on; }
 
     /** A command as written to the strip (unwrapped). Queries and unknown commands change nothing. */
     void sent(byte[] c) {

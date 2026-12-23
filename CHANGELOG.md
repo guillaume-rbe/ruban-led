@@ -2,6 +2,10 @@
 
 Chaque version publiée a ici sa section `## <versionName>` : `release.sh` la reprend comme texte de la release GitHub (et refuse de publier sans elle).
 
+## 1.2
+
+- **Le ruban réglable depuis Binnacle** (1.1.3 ou plus récent) : une page « Ruban LED » dans le panneau de droite (glisser du doigt) change la couleur permanente, la luminosité (celle de la nuit pendant la nuit), allume ou éteint le ruban, et active ou non l'animation à l'arrêt. Les réglages sont enregistrés ici, comme depuis l'app ou l'iPhone. Seul Binnacle peut envoyer ces ordres (permission propre à Binnacle), quatre en tout, chacun vérifié ; aucun n'est pris voiture verrouillée. Rien n'est envoyé à la voiture.
+
 ## 1.1
 
 - **Le ruban dans Binnacle, en direct** : l'app envoie à Binnacle (celui de `guillaume-rbe/binnacle`, 1.1.0 ou plus récent) la couleur des 15 segments du **tableau de bord** (jamais les portières), à chaque image envoyée au ruban : Binnacle la dessine en ligne de lumière sous la vitesse, avec les animations. Dans un seul sens, des couleurs seulement, protégé par une permission propre à Ruban LED.

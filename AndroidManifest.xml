@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.rubanled"
-    android:versionCode="34"
-    android:versionName="1.1">
+    android:versionCode="35"
+    android:versionName="1.2">
 
     <!-- only this app can tell Binnacle what the strip shows (StripShare); Binnacle asks for it of the sender -->
     <permission android:name="app.rubanled.permission.SHARE_STRIP" android:protectionLevel="signature" />

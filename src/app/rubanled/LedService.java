@@ -315,6 +315,9 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
         IntentFilter screen = new IntentFilter(Intent.ACTION_SCREEN_ON);
         screen.addAction(Intent.ACTION_SCREEN_OFF);
         registerReceiver(screenOn, screen, null, main);
+        // only Binnacle holds this permission (it defines it, signature level): nobody else can order the strip
+        registerReceiver(orders, new IntentFilter("app.binnacle.STRIP_ORDER"), "app.binnacle.permission.CONTROL_STRIP", main);
+        shareSettings();
         watchdog();
         autoPlay = new CarPlayAutoPlay(this, main, new CarPlayAutoPlay.Events() {
             @Override public void event(String what) { LedService.this.event(what); }
@@ -384,7 +387,60 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
         return START_STICKY;
     }
 
+    /** Orders from Binnacle's LED strip page (1.2, owner 23 Dec). On the rules' thread. */
+    private final BroadcastReceiver orders = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            StripOrder o;
+            try {
+                o = StripOrder.read(i.getIntArrayExtra("order"));
+            } catch (RuntimeException e) {
+                return;                      // unreadable: as if it hadn't come
+            }
+            if (o == null) return;
+            journal.log("BINNACLE", "ordre " + o.what + " : " + o.a + " " + o.b + (away() ? " (voiture verrouillée : ignoré)" : ""));
+            if (away()) return;              // locked, nothing lights up
+            obey(o);
+            shareSettings();
+            RemoteServer.changes++;          // the app's screen shows the change (MainActivity.refresh)
+        }
+    };
+
+    private void obey(StripOrder o) {
+        if (o.what == StripOrder.COLOUR) {
+            setColour(o.a, o.b, settings.dayPct);
+        } else if (o.what == StripOrder.PCT) {
+            if (settings.nightNow()) {       // the brightness on show is the night's: that one changes
+                settings.nightPct = o.a;
+                settings.save(this);
+                if (busy()) return;          // the animation ends on it
+                if (strip == null || !strip.on) power(true);
+                colour(settings.defaultHue, settings.defaultSat, targetPct(), true);
+            } else {
+                setColour(settings.defaultHue, settings.defaultSat, o.a);
+            }
+        } else if (o.what == StripOrder.ON) {
+            stopAll();
+            if (o.a == 1) steady(); else power(false, true);
+        } else {
+            settings.holdAnim = o.a == 1;
+            settings.save(this);
+            if (o.a == 0 && hold && holdUntil == 0) holdEnding = true;   // the one playing fades out
+        }
+    }
+
+    /** The settings Binnacle's page shows (StripControls there, same order). */
+    private void shareSettings() {
+        link.share.settings(settings.defaultHue, settings.defaultSat, targetPct(), settings.holdAnim ? 1 : 0,
+            !settings.night ? 0 : settings.nightNow() ? 2 : 1, settings.nightStart(java.util.Calendar.getInstance()),
+            settings.nightEnd, settings.nightPct);
+    }
+
     private void handle(Intent intent) {
+        obeyScreen(intent);
+        shareSettings();
+    }
+
+    private void obeyScreen(Intent intent) {
         String a = intent == null ? null : intent.getAction();
         if (ACTION_RELOAD.equals(a)) {
             settings = Settings.load(this);
@@ -452,6 +508,7 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
         unit.removeCallbacksAndMessages(null);
         unitThread.quitSafely();
         try { unregisterReceiver(screenOn); } catch (Throwable ignored) {}
+        try { unregisterReceiver(orders); } catch (Throwable ignored) {}
         autoPlay.stop();
         if (remote != null) { remote.stop(); remote = null; }
         doors.stop();
@@ -829,6 +886,7 @@ public final class LedService extends Service implements LedLink.Listener, DoorF
                 if (settings.night) brightnessPending = true;
             }
             applyBrightness();
+            shareSettings();
             main.postDelayed(this, NIGHT_CHECK_MS);
         }
     };
