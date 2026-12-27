@@ -116,7 +116,7 @@ final class BinnacleSwitch {
         }
         text = "Remplacement de Binnacle " + info.get("versionName") + " et CarPlay " + info.get("carplayVersionName")
             + " (environ 1 min, l'écran va changer)…";
-        UnitShell.run(UnitShell.Command.SWITCH_START);
+        UnitShell.startScript(UnitShell.Script.SWITCH);
         long until = System.currentTimeMillis() + RUN_MAX_MS;
         while (System.currentTimeMillis() < until) {
             Thread.sleep(2000);
@@ -196,7 +196,9 @@ final class BinnacleSwitch {
         "log() { echo \"$(date +%H:%M:%S) $*\" >> $D/log; }",
         "state() { echo $1 > $D/state; chmod 644 $D/state; }",
         "U=0",
-        "fail() { log \"échec : $*\"; [ $U = 1 ] && rollback; state fail; exit 1; }",
+        "fail() { log \"échec : $*\"; [ $U = 1 ] && rollback; state fail; rendre $R; exit 1; }",
+        // ADB back to the shell user, only if the app made it root: last, since it may end this script too
+        "R=$1; rendre() { [ \"$1\" = rendre ] && { sleep 3; setprop service.adb.root 0; setprop ctl.restart adbd; }; }",
         "state running",
         "log \"début\"",
         "cp $S/Binnacle.apk $S/BinnacleCarPlay.apk $D/ || fail \"copie des APK\"",
@@ -251,5 +253,6 @@ final class BinnacleSwitch {
         "log \"terminé\"",
         "state done",
         "am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null 2>&1",
+        "rendre $R",
         "");
 }

@@ -51,10 +51,23 @@ final class UnitShell {
         CLOSE_LOCATION_POPUP("a=$(dumpsys activity activities 2>/dev/null | grep -m1 mResumedActivity);"
             + " case \"$a\" in *LocationOffWarningActivity*) input keyevent 4; echo fermee;; esac; echo " + OK),
         /**
-         * Ruban LED 1.0: starts BinnacleSwitch's fixed script (written by the app in its own files
-         * folder) as root, detached from this ADB connection, which closes at once.
+         * Starts one of the app's two fixed root scripts (%s: "switch", BinnacleSwitch, or "tesla",
+         * TeslaCalls; written by the app in its own files folder), detached from this ADB connection.
+         * 1.3: the old state goes first and the marker comes only once the script has written its new
+         * one: before, the connection could close (and kill it) before it had even started, and a
+         * state left by an earlier run was read as this one's. ADB must be root ({@link #startScript}).
          */
-        SWITCH_START("su 0 nohup setsid sh /data/data/app.rubanled/files/switch/switch.sh </dev/null >/dev/null 2>&1 & echo " + OK),
+        SCRIPT_START("[ $(id -u) = 0 ] || exit 1; D=/data/local/tmp/ruban-%s; rm -f $D/state;"
+            + " nohup setsid sh /data/data/app.rubanled/files/switch/%s.sh %r </dev/null >/dev/null 2>&1 &"
+            + " i=0; while [ $i -lt 20 ]; do [ -s /data/local/tmp/ruban-%s/state ] && { echo " + OK + "; exit 0; }; sleep 0.5; i=$((i+1)); done; echo pas de démarrage"),
+        /** Who ADB's shell is: uid=0 is root. */
+        WHOAMI("echo uid=$(id -u); echo " + OK),
+        /** TeslaCalls: the state of its script, the overlay as Android has it, and the end of the log. */
+        TESLA_STATUS("echo etat=$(cat /data/local/tmp/ruban-tesla/state 2>/dev/null) monte=$(grep -c '/product/overlay ' /proc/mounts)"
+            + " actif=$(cmd overlay list com.android.bluetooth | grep -c '\\[x\\] app.binnacle.overlay.bluetooth');"
+            + " tail -n 1 /data/local/tmp/ruban-tesla/log 2>/dev/null; echo " + OK),
+        /** Android's own restart, two seconds later: the trial of TeslaCalls is only in memory, so it goes. */
+        RESTART("(nohup sh -c 'sleep 2; svc power reboot' </dev/null >/dev/null 2>&1 &); sleep 1; echo " + OK),
         /** The switch's state (running, done, fail) on the first line, then the end of its log. */
         SWITCH_STATUS("cat /data/local/tmp/ruban-switch/state 2>/dev/null; tail -n 8 /data/local/tmp/ruban-switch/log 2>/dev/null; echo " + OK),
         /** Puts back the mode read before the first change (%d: 0-3 only, checked in run). */
@@ -71,8 +84,52 @@ final class UnitShell {
     }
 
     static String run(Command cmd) throws IOException {
-        if (cmd == Command.LOCATION_MODE) throw new IOException("commande refusée");
+        if (cmd == Command.LOCATION_MODE || cmd == Command.SCRIPT_START) throw new IOException("commande refusée");
         return run(cmd.shell);
+    }
+
+    /** The app's two root scripts. */
+    enum Script { SWITCH("switch"), TESLA("tesla"); final String name; Script(String n) { name = n; } }
+
+    /**
+     * Runs one of the two scripts as root. The A007 has no su (its build is userdebug): ADB itself is
+     * restarted as root, what `adb root` does from a computer. The script puts it back as it was when it
+     * ends (its argument "rendre"), unless ADB was root already.
+     */
+    static synchronized void startScript(Script script) throws IOException {
+        boolean was = run(Command.WHOAMI).equals("uid=0");
+        if (!was) {
+            restartAdb("root:");
+            awaitRoot();
+        }
+        run(Command.SCRIPT_START.shell.replace("%s", script.name).replace("%r", was ? "" : "rendre"));
+    }
+
+    /** ADB's own "root:" request; it answers, then restarts, so the link may just drop. */
+    private static void restartAdb(String service) throws IOException {
+        String said;
+        try {
+            said = exchange(service);
+        } catch (java.io.EOFException | java.net.SocketException e) {
+            return;                       // restarting already: awaitRoot tells
+        }
+        if (said.contains("cannot")) throw new IOException("root refusé par l'écran : " + said);
+    }
+
+    private static void awaitRoot() throws IOException {
+        String last = "";
+        for (int i = 0; i < 20; i++) {
+            try {
+                Thread.sleep(500);
+                if (run(Command.WHOAMI).equals("uid=0")) return;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IOException("interrompu");
+            } catch (IOException e) {
+                last = " (" + e.getMessage() + ")";     // ADB is restarting
+            }
+        }
+        throw new IOException("l'écran n'a pas donné les droits root" + last);
     }
 
     private static final int A_CNXN = 0x4e584e43, A_OPEN = 0x4e45504f, A_OKAY = 0x59414b4f,
@@ -87,6 +144,13 @@ final class UnitShell {
 
     /** Runs one of the commands above and returns its output (without the marker); throws if it didn't succeed. */
     private static String run(String shell) throws IOException {
+        String text = exchange("shell:" + shell);
+        if (!text.endsWith(OK)) throw new IOException(text.isEmpty() ? "pas de réponse du shell" : text);
+        return text.substring(0, text.length() - OK.length()).trim();
+    }
+
+    /** One ADB service on the dash, and all it answers. Only this class's fixed texts get here. */
+    private static String exchange(String service) throws IOException {
         long deadline = android.os.SystemClock.elapsedRealtime() + DEADLINE_MS;
         try (Socket s = new Socket()) {
             s.connect(new InetSocketAddress("127.0.0.1", PORT), 3000);
@@ -99,7 +163,7 @@ final class UnitShell {
             if (m.cmd == A_AUTH) throw new IOException("l'ADB de l'écran demande une clé");
             if (m.cmd != A_CNXN) throw new IOException("réponse ADB inattendue");
 
-            send(out, A_OPEN, LOCAL_ID, 0, ("shell:" + shell + "\0").getBytes(StandardCharsets.UTF_8));
+            send(out, A_OPEN, LOCAL_ID, 0, (service + "\0").getBytes(StandardCharsets.UTF_8));
             ByteArrayOutputStream result = new ByteArrayOutputStream();
             int remote = 0;
             while (true) {
@@ -116,9 +180,7 @@ final class UnitShell {
                     break;
                 }
             }
-            String text = result.toString("UTF-8").trim();
-            if (!text.endsWith(OK)) throw new IOException(text.isEmpty() ? "pas de réponse du shell" : text);
-            return text.substring(0, text.length() - OK.length()).trim();
+            return result.toString("UTF-8").trim();
         }
     }
 

@@ -2,6 +2,11 @@
 
 Chaque version publiée a ici sa section `## <versionName>` : `release.sh` la reprend comme texte de la release GitHub (et refuse de publier sans elle).
 
+## 1.3
+
+- **Passer à ton Binnacle, réparé** : l'écran A007 n'a pas la commande `su`, donc le remplacement de la 1.0 ne pouvait pas démarrer. L'app passe maintenant l'ADB de l'écran en root le temps du remplacement, comme `adb root` depuis un ordinateur, puis le remet comme avant. Elle vérifie aussi que le script a vraiment démarré, et ne relit plus le résultat d'un ancien essai.
+- **Appels dans la Tesla (essai)** : une carte, visible une fois ton Binnacle installé, permet à l'écran de se connecter à la voiture comme un téléphone. Le son et le micro des appels CarPlay passent alors par la Tesla, la musique aussi. Rien n'est écrit dans le système : **un redémarrage de l'écran annule tout**, et il faut alors appuyer de nouveau. Si l'écran n'a pas les réglages nécessaires, l'app le dit et ne change rien. À faire en P. Pas encore essayé dans la voiture.
+
 ## 1.2
 
 - **Le ruban réglable depuis Binnacle** (1.1.3 ou plus récent) : une page « Ruban LED » dans le panneau de droite (glisser du doigt) change la couleur permanente, la luminosité (celle de la nuit pendant la nuit), allume ou éteint le ruban, et active ou non l'animation à l'arrêt. Les réglages sont enregistrés ici, comme depuis l'app ou l'iPhone. Seul Binnacle peut envoyer ces ordres (permission propre à Binnacle), quatre en tout, chacun vérifié ; aucun n'est pris voiture verrouillée. Rien n'est envoyé à la voiture.

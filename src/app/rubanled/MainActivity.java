@@ -102,6 +102,16 @@ public final class MainActivity extends Activity {
         });
         switchCard.addView(switchButton, topMargin(8));
 
+        // 1.3: CarPlay's calls in the Tesla (TeslaCalls); after the switch above, not before
+        teslaCard = card(left, "Appels dans la Tesla (essai)");
+        teslaLine = text("", 15, TEXT, false);
+        teslaCard.addView(teslaLine);
+        teslaButton = pill("", true);
+        teslaButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { askTesla(); }
+        });
+        teslaCard.addView(teslaButton, topMargin(8));
+
         LinearLayout status = card(left, "État");
         stripLine = text("", 15, TEXT, false);
         doorsLine = text("", 15, MUTED, false);
@@ -387,6 +397,39 @@ public final class MainActivity extends Activity {
 
     private int refreshCount;
 
+    private LinearLayout teslaCard;
+    private TextView teslaLine;
+    private Button teslaButton;
+
+    private void refreshTesla() {
+        String t = TeslaCalls.text;
+        teslaLine.setText(t.isEmpty() ? "Le son et le micro des appels CarPlay passent par la voiture, en Bluetooth. "
+            + "Un redémarrage de l'écran annule tout." : t);
+        teslaButton.setText(TeslaCalls.on ? "Annuler (redémarre l'écran)" : "Essayer");
+        teslaButton.setVisibility(TeslaCalls.busy || t.startsWith("En cours") ? View.GONE : View.VISIBLE);
+        teslaCard.setVisibility(BinnacleSwitch.busy || BinnacleSwitch.needed(this) ? View.GONE : View.VISIBLE);
+        if (refreshCount % 5 == 0) TeslaCalls.refresh();
+    }
+
+    private void askTesla() {
+        if (TeslaCalls.busy || BinnacleSwitch.busy) return;
+        final boolean on = TeslaCalls.on;
+        new AlertDialog.Builder(MainActivity.this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+            .setTitle(on ? "Redémarrer l'écran ?" : "Essayer les appels dans la Tesla ?")
+            .setMessage(on ? "Le Bluetooth redevient comme avant. Si la musique reste muette ensuite, supprime la Tesla dans le "
+                + "Bluetooth de l'écran et reconnecte tesla-screen-bt dans la voiture."
+                : "Voiture en P. L'écran devient noir deux fois (environ 2 min) et CarPlay se coupe. Rien n'est écrit dans le "
+                + "système : redémarrer l'écran annule tout. Il faudra ensuite associer la Tesla à l'écran.")
+            .setNegativeButton("Plus tard", null)
+            .setPositiveButton(on ? "Redémarrer" : "Essayer", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    if (on) TeslaCalls.restartDash(); else TeslaCalls.start(MainActivity.this);
+                    refreshTesla();
+                }
+            })
+            .show();
+    }
+
     private LinearLayout switchCard;
     private TextView switchLine;
     private Button switchButton;
@@ -424,6 +467,7 @@ public final class MainActivity extends Activity {
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             refreshSwitch();
+            refreshTesla();
             // night or day can change on its own: the line under « Mode nuit » every 15 s
             if (refreshCount++ % 15 == 0) nightSummary.setText(nightLines(Settings.load(MainActivity.this)));
             String link = LedService.linkText;
